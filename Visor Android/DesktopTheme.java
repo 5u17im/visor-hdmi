@@ -10,6 +10,10 @@ import android.widget.ImageButton;
 import android.view.View;
 
 final class DesktopTheme {
+    static final int SHELL_SURFACE = 0xff141e2e;
+    static final int SHELL_OUTLINE = 0xff425168;
+    static final int SHELL_TEXT = 0xffeff6ff;
+
     private DesktopTheme() {}
     static int dp(Context c, int value) {
         return Math.round(c.getResources().getDisplayMetrics().density * value);
@@ -20,6 +24,21 @@ final class DesktopTheme {
         shape.setCornerRadius(dp(c, radius));
         shape.setStroke(dp(c, 1), 0x59d8e8ff);
         return shape;
+    }
+    static GradientDrawable windowFrame(Context context, int color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setStroke(dp(context, 1), SHELL_OUTLINE);
+        return shape;
+    }
+
+    static RippleDrawable windowButton() {
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, new android.graphics.drawable.ColorDrawable(0xff264e6c));
+        states.addState(new int[]{android.R.attr.state_hovered}, new android.graphics.drawable.ColorDrawable(0xff26364c));
+        states.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        return new RippleDrawable(ColorStateList.valueOf(0x45dcecff), states,
+                new android.graphics.drawable.ColorDrawable(Color.WHITE));
     }
     static ImageButton button(Context c, String label, Drawable icon, Runnable run) {
         ImageButton b = new ImageButton(c);

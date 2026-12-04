@@ -15,6 +15,7 @@ public final class WindowTaskService extends Binder {
     public WindowTaskService(Context context) {
         owner = context.getApplicationInfo().uid;
         user = owner / 100000;
+        NativeCore.load(context.getApplicationInfo().nativeLibraryDir);
     }
 
     @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)

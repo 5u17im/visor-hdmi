@@ -3,7 +3,7 @@ package local.puentehdmi.visor;
 import android.graphics.Rect;
 
 final class TaskbarPolicy {
-    static { System.loadLibrary("visor_taskbar"); }
+    static { NativeCore.load(null); }
     private TaskbarPolicy() {}
 
     static native int dockMode(int preference, boolean overlaps, boolean revealed);

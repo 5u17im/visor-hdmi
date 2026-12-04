@@ -195,8 +195,23 @@ public final class ControlActivity extends Activity {
     }
 
     private void back() {
+        Display monitor = DisplayOutput.external(getSystemService(DisplayManager.class));
+        if (monitor == null) {
+            message.setText("Conecta el monitor HDMI.");
+            return;
+        }
+        DesktopActivity desktop = DesktopActivity.displayedOn(monitor.getDisplayId());
+        if (desktop != null && desktop.sendBack(result -> {
+            if (result != WindowTaskEngine.OK) accessibleBack();
+        })) return;
+        accessibleBack();
+    }
+
+    private void accessibleBack() {
         DesktopControlService service = controller();
-        if (service == null || !service.back()) showDesktop("home");
+        if (service != null && !service.back()) {
+            message.setText("No hay una acción Atrás disponible en la ventana del monitor.");
+        }
     }
 
     private void keyboard() {

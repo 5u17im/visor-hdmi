@@ -3,8 +3,25 @@ use std::ffi::c_void;
 const FULL: i32 = 0;
 const HANDLE: i32 = 1;
 
+pub(crate) fn select_task(entries: &[i32]) -> i32 {
+    let mut visible = entries.iter().copied().filter(|&id| id > 0);
+    if let Some(id) = visible.next() {
+        return if visible.next().is_some() { -2 } else { id };
+    }
+    let mut hidden = entries.iter().copied().filter(|&id| id < 0);
+    match (hidden.next(), hidden.next()) {
+        (Some(id), None) => id.saturating_neg(),
+        (None, _) => 0,
+        _ => -2,
+    }
+}
+
 fn dock_mode(preference: i32, overlaps: bool, revealed: bool) -> i32 {
-    if preference == 1 || !overlaps || revealed { FULL } else { HANDLE }
+    if preference == 1 || !overlaps || revealed {
+        FULL
+    } else {
+        HANDLE
+    }
 }
 
 fn window_bounds(width: i32, height: i32, reserved: i32) -> u64 {
@@ -22,14 +39,22 @@ fn window_bounds(width: i32, height: i32, reserved: i32) -> u64 {
 
 #[no_mangle]
 pub extern "system" fn Java_local_puentehdmi_visor_TaskbarPolicy_dockMode(
-    _: *mut c_void, _: *mut c_void, preference: i32, overlaps: u8, revealed: u8,
+    _: *mut c_void,
+    _: *mut c_void,
+    preference: i32,
+    overlaps: u8,
+    revealed: u8,
 ) -> i32 {
     dock_mode(preference, overlaps != 0, revealed != 0)
 }
 
 #[no_mangle]
 pub extern "system" fn Java_local_puentehdmi_visor_TaskbarPolicy_windowBounds(
-    _: *mut c_void, _: *mut c_void, width: i32, height: i32, reserved: i32,
+    _: *mut c_void,
+    _: *mut c_void,
+    width: i32,
+    height: i32,
+    reserved: i32,
 ) -> i64 {
     window_bounds(width, height, reserved) as i64
 }
@@ -37,6 +62,15 @@ pub extern "system" fn Java_local_puentehdmi_visor_TaskbarPolicy_windowBounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_visible_task_takes_priority_over_hidden_duplicates() {
+        assert_eq!(select_task(&[-2758, 2759]), 2759);
+        assert_eq!(select_task(&[-2758]), 2758);
+        assert_eq!(select_task(&[2758, 2759]), -2);
+        assert_eq!(select_task(&[-2758, -2759]), -2);
+        assert_eq!(select_task(&[]), 0);
+    }
 
     #[test]
     fn only_hides_when_an_app_occupies_the_bar() {

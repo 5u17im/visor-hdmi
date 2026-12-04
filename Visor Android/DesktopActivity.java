@@ -231,7 +231,7 @@ public final class DesktopActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(12), dp(8), dp(12), dp(8));
         int opacity = Math.max(217, getPreferences(MODE_PRIVATE).getInt("dock_alpha", 235));
-        bar.setBackgroundColor(Color.argb(opacity, 20, 30, 46));
+        bar.setBackgroundColor((DesktopTheme.SHELL_SURFACE & 0x00ffffff) | (opacity << 24));
         addIcon(bar, "Inicio", DesktopTheme.icon(this, "home"), () -> bringDesktop("home"));
         addIcon(bar, "Aplicaciones", DesktopTheme.icon(this, "apps"), () -> bringDesktop("apps"));
         addIcon(bar, "Recientes", DesktopTheme.icon(this, "recent"), () -> bringDesktop("recent"));
@@ -312,6 +312,13 @@ public final class DesktopActivity extends Activity {
     }
 
     boolean windowControlsReady() { return windowTasks != null && windowTasks.ready(); }
+
+    boolean sendBack(java.util.function.IntConsumer finished) {
+        Display display = currentDisplay();
+        if (display == null || !windowControlsReady()) return false;
+        windowTasks.run(display.getDisplayId(), null, WindowTaskEngine.BACK, null, finished);
+        return true;
+    }
 
     String titleForWindow(String name) {
         for (ResolveInfo app : apps) {

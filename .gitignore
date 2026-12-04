@@ -7,10 +7,14 @@ __pycache__/
 *.idsig
 *.keystore
 *.jks
+*.p12
+*.dpapi
+*.lineage
 *.aar
 *.jar
 *.dex
 build/
+target/
 local.properties
 *.log
 .DS_Store

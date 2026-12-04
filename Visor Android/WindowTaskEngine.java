@@ -5,37 +5,48 @@ import android.app.ActivityOptions;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.InputEvent;
+import android.view.KeyEvent;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 
 final class WindowTaskEngine {
-    static final int CLOSE = 1, MINIMIZE = 2, RESTORE = 3, MAXIMIZE = 4, FLOAT = 5;
+    static final int CLOSE = 1, MINIMIZE = 2, RESTORE = 3, MAXIMIZE = 4, FLOAT = 5, BACK = 6;
     static final int OK = 0, MISSING = 1, AMBIGUOUS = 2, REFUSED = 3;
     private static final Map<Integer, Rect> previousSize = new HashMap<>();
 
     private WindowTaskEngine() {}
 
     static synchronized int apply(int user, int display, String app, int action, Rect bounds) {
-        if (display <= 0 || app == null || !app.matches("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+")
+        if (display <= 0) return REFUSED;
+        if (action == BACK) return sendBack(display);
+        if (app == null || !app.matches("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+")
                 || app.equals("local.puentehdmi.visor") || action < CLOSE || action > FLOAT) return REFUSED;
         try {
             Class<?> managerType = Class.forName("android.app.IActivityTaskManager");
             Object manager = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
-            RunningTaskInfo task = null;
             // Task APIs run in the authorized Shizuku process. A package may have multiple tasks.
             List<?> tasks = (List<?>) managerType.getMethod("getTasks", int.class, boolean.class, boolean.class, int.class)
                     .invoke(manager, 100, false, false, display);
             Class<?> info = Class.forName("android.app.TaskInfo");
+            Map<Integer, RunningTaskInfo> candidates = new HashMap<>();
+            int[] eligible = new int[tasks.size()];
+            int index = 0;
             for (Object entry : tasks) {
                 RunningTaskInfo candidate = (RunningTaskInfo) entry;
                 if (candidate.baseActivity == null || !app.equals(candidate.baseActivity.getPackageName())
                         || info.getField("displayId").getInt(candidate) != display
                         || info.getField("userId").getInt(candidate) != user
                         || (int) info.getMethod("getActivityType").invoke(candidate) != 1) continue;
-                if (task != null) return AMBIGUOUS;
-                task = candidate;
+                candidates.put(candidate.taskId, candidate);
+                eligible[index++] = info.getField("isVisible").getBoolean(candidate)
+                        ? candidate.taskId : -candidate.taskId;
             }
+            int selected = NativeCore.selectTask(eligible);
+            if (selected == -2) return AMBIGUOUS;
+            RunningTaskInfo task = candidates.get(selected);
             if (task == null) return MISSING;
             if (action == CLOSE) {
                 previousSize.remove(task.taskId);
@@ -87,6 +98,29 @@ final class WindowTaskEngine {
             return OK;
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.w("VisorHDMI", "Android no aplicó la operación de ventana", error);
+            return REFUSED;
+        }
+    }
+
+    private static int sendBack(int display) {
+        try {
+            Class<?> inputType;
+            try { inputType = Class.forName("android.hardware.input.InputManagerGlobal"); }
+            catch (ClassNotFoundException older) { inputType = Class.forName("android.hardware.input.InputManager"); }
+            Object input = inputType.getMethod("getInstance").invoke(null);
+            java.lang.reflect.Method inject = inputType.getMethod("injectInputEvent", InputEvent.class, int.class);
+            java.lang.reflect.Method setDisplay = KeyEvent.class.getMethod("setDisplayId", int.class);
+            long downTime = android.os.SystemClock.uptimeMillis();
+            KeyEvent down = new KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
+                    0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD);
+            setDisplay.invoke(down, display);
+            KeyEvent up = KeyEvent.changeAction(down, KeyEvent.ACTION_UP);
+            setDisplay.invoke(up, display);
+            boolean started = (boolean) inject.invoke(input, down, 2);
+            boolean ended = (boolean) inject.invoke(input, up, 2);
+            return started && ended ? OK : REFUSED;
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            Log.w("VisorHDMI", "No se pudo enviar Atrás al monitor", error);
             return REFUSED;
         }
     }

@@ -36,8 +36,6 @@ import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -70,7 +68,6 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
     private static final String TAG = "VisorHDMI";
     private static final int GREEN = 0xffa9f47e;
     private static final int BACKGROUND = 0xff101814;
-    private static final int MAX_FRAME_BYTES = 4 * 1024 * 1024;
     private static final int DISCOVERY_PORT = 8766;
     private static final byte[] SERVER_MARKER = "PUENTE_HDMI_V1".getBytes(StandardCharsets.US_ASCII);
     private static final int[] HEIGHTS = {0, 540, 720, 900, 1080, 1440};
@@ -99,6 +96,7 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        NativeCore.load(null);
         displays = getSystemService(DisplayManager.class);
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         videoPreferences = new VideoPreferences(prefs.getInt("height", 0), prefs.getInt("fps", 30),
@@ -282,7 +280,7 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
                 socket.receive(reply);
                 String message = new String(buffer, 0, reply.getLength(), StandardCharsets.US_ASCII);
                 String host = reply.getAddress().getHostAddress();
-                if (("PUENTE_HDMI_HERE_V1 " + id + " " + DISCOVERY_PORT).equals(message)
+                if (NativeCore.isDiscoveryReply(message, id, DISCOVERY_PORT)
                         && BridgeAddress.isPrivateIpv4(host)) {
                     String candidate = "http://" + host + ":" + DISCOVERY_PORT;
                     if (isBridge(candidate, 700)) {
@@ -708,18 +706,7 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
         }
 
         private static boolean isPrivateIpv4(String host) {
-            if (host == null) return false;
-            String[] parts = host.split("\\.", -1);
-            if (parts.length != 4) return false;
-            int[] octets = new int[4];
-            for (int n = 0; n < parts.length; n++) {
-                if (!parts[n].matches("0|[1-9][0-9]{0,2}")) return false;
-                octets[n] = Integer.parseInt(parts[n]);
-                if (octets[n] > 255) return false;
-            }
-            return octets[0] == 10
-                    || (octets[0] == 192 && octets[1] == 168)
-                    || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+            return NativeCore.isPrivateIpv4(host);
         }
     }
 
@@ -845,16 +832,10 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
             if (status != 200) throw new IOException("El puente no pudo abrir el video.");
             backend = request.getHeaderField("X-Capture-Backend");
             try (InputStream stream = new BufferedInputStream(request.getInputStream(), 65536)) {
+                byte[] scratch = new byte[512];
                 while (!cancelled) {
-                    int length = frameLength(stream);
-                    byte[] jpeg = new byte[length];
-                    int offset = 0;
-                    while (offset < length) {
-                        int count = stream.read(jpeg, offset, length - offset);
-                        if (count < 0) throw new EOFException("La transmisión terminó.");
-                        offset += count;
-                    }
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, length);
+                    byte[] jpeg = NativeCore.readFrame(stream, scratch);
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
                     if (bitmap == null) continue;
                     if (firstFrame) {
                         firstFrame = false;
@@ -863,39 +844,6 @@ public final class ViewerActivity extends Activity implements DisplayManager.Dis
                     publish(bitmap);
                 }
             }
-        }
-
-        private int frameLength(InputStream stream) throws IOException {
-            String line = readLine(stream);
-            if (line.isEmpty()) line = readLine(stream);
-            if (!"--frame".equals(line)) throw new IOException("El puente devolvió un formato de video desconocido.");
-            int length = -1;
-            for (int i = 0; i < 12; i++) {
-                line = readLine(stream);
-                if (line.isEmpty()) {
-                    if (length < 1 || length > MAX_FRAME_BYTES) throw new IOException("Tamaño de imagen inválido.");
-                    return length;
-                }
-                if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
-                    try {
-                        length = Integer.parseInt(line.substring(15).trim());
-                    } catch (NumberFormatException invalid) {
-                        throw new IOException("Tamaño de imagen inválido.", invalid);
-                    }
-                }
-            }
-            throw new IOException("Cabeceras de video inválidas.");
-        }
-
-        private String readLine(InputStream stream) throws IOException {
-            ByteArrayOutputStream line = new ByteArrayOutputStream(48);
-            for (int i = 0; i < 1024; i++) {
-                int ch = stream.read();
-                if (ch < 0) throw new EOFException("La transmisión terminó.");
-                if (ch == '\n') return new String(line.toByteArray(), StandardCharsets.US_ASCII);
-                if (ch != '\r') line.write(ch);
-            }
-            throw new IOException("Cabecera de video demasiado larga.");
         }
 
         private void publish(Bitmap frame) {

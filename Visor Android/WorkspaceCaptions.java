@@ -24,7 +24,7 @@ final class WorkspaceCaptions {
     WorkspaceCaptions(Context context) {
         this.context = context;
         manager = context.getSystemService(WindowManager.class);
-        height = dp(44);
+        height = dp(48);
     }
 
     boolean update(DesktopActivity desktop, Map<String, Rect> visible, Point screen) {
@@ -39,26 +39,30 @@ final class WorkspaceCaptions {
         }
         for (Map.Entry<String, Rect> entry : visible.entrySet()) {
             String app = entry.getKey();
-            Rect bounds = entry.getValue();
+            Rect bounds = new Rect(entry.getValue());
             String title = desktop.titleForWindow(app);
             if (title == null) continue;
-            int width = Math.min(dp(320), Math.max(dp(220), bounds.width()));
-            int left = Math.max(0, Math.min(bounds.left + Math.max(0, bounds.width() - width), screen.x - width));
+            if (!bounds.intersect(0, 0, screen.x, screen.y)) continue;
             int top = Math.max(dp(24), Math.min(bounds.top - height, screen.y - height));
             Caption caption = captions.get(app);
             if (caption == null) {
                 caption = new Caption(desktop, app, title);
                 try {
-                    setPosition(caption.layout, left, top, width);
+                    caption.position(bounds, top);
+                    manager.addView(caption.frame, caption.frameLayout);
                     manager.addView(caption.bar, caption.layout);
                     captions.put(app, caption);
                     added = true;
                 } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException detached) {
+                    remove(caption);
                     return added;
                 }
-            } else if (caption.layout.x != left || caption.layout.y != top || caption.layout.width != width) {
-                setPosition(caption.layout, left, top, width);
-                try { manager.updateViewLayout(caption.bar, caption.layout); }
+            } else if (caption.layout.y != top || !caption.bounds.equals(bounds)) {
+                caption.position(bounds, top);
+                try {
+                    manager.updateViewLayout(caption.frame, caption.frameLayout);
+                    manager.updateViewLayout(caption.bar, caption.layout);
+                }
                 catch (IllegalArgumentException | WindowManager.InvalidDisplayException detached) {
                     remove(caption);
                     captions.remove(app);
@@ -77,9 +81,11 @@ final class WorkspaceCaptions {
     }
 
     private void remove(Caption caption) {
-        if (caption.bar.getParent() == null) return;
-        try { manager.removeViewImmediate(caption.bar); }
-        catch (IllegalArgumentException detached) { /* The display can detach first. */ }
+        for (View view : new View[]{caption.bar, caption.frame}) {
+            if (view.getParent() == null) continue;
+            try { manager.removeViewImmediate(view); }
+            catch (IllegalArgumentException detached) { /* The display can detach first. */ }
+        }
     }
 
     private void setPosition(WindowManager.LayoutParams params, int x, int y, int width) {
@@ -91,20 +97,29 @@ final class WorkspaceCaptions {
     private int dp(int value) { return DesktopTheme.dp(context, value); }
 
     private final class Caption {
+        final Rect bounds = new Rect();
+        final View frame = new View(context);
         final LinearLayout bar = new LinearLayout(context);
         final TextView maximize;
         final WindowManager.LayoutParams layout = new WindowManager.LayoutParams(-2, height, TYPE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+        final WindowManager.LayoutParams frameLayout = new WindowManager.LayoutParams(-2, -2, TYPE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
 
         Caption(DesktopActivity desktop, String app, String title) {
             layout.gravity = Gravity.TOP | Gravity.LEFT;
             layout.setTitle("Visor HDMI Controles de ventana");
-            bar.setBackground(DesktopTheme.glass(context, 244, 8));
+            frameLayout.gravity = layout.gravity;
+            frameLayout.setTitle("Visor HDMI Marco de ventana");
+            frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.setBackground(DesktopTheme.windowFrame(context, android.graphics.Color.TRANSPARENT));
+            bar.setBackground(DesktopTheme.windowFrame(context, DesktopTheme.SHELL_SURFACE));
             bar.setGravity(Gravity.CENTER_VERTICAL);
             TextView label = new TextView(context);
             label.setText(title);
-            label.setTextColor(0xffeff6ff);
+            label.setTextColor(DesktopTheme.SHELL_TEXT);
             label.setPadding(dp(12), 0, 0, 0);
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
@@ -115,21 +130,25 @@ final class WorkspaceCaptions {
             addButton("×", "Cerrar ventana", () -> desktop.applyWindowCommand(app, WindowTaskEngine.CLOSE));
         }
 
+        void position(Rect content, int top) {
+            bounds.set(content);
+            setPosition(layout, content.left, top, content.width());
+            setPosition(frameLayout, content.left, content.top, content.width());
+            frameLayout.height = content.height();
+        }
+
         private TextView addButton(String symbol, String title, Runnable action) {
             TextView button = new TextView(context);
             button.setText(symbol);
             button.setTextSize(22);
-            button.setTextColor(0xffeff6ff);
+            button.setTextColor(DesktopTheme.SHELL_TEXT);
             button.setContentDescription(title);
             button.setTooltipText(title);
             button.setGravity(Gravity.CENTER);
-            android.util.TypedValue background = new android.util.TypedValue();
-            if (context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, background, true)) {
-                button.setBackgroundResource(background.resourceId);
-            }
+            button.setBackground(DesktopTheme.windowButton());
             button.setFocusable(true);
             button.setOnClickListener(view -> action.run());
-            bar.addView(button, new LinearLayout.LayoutParams(dp(44), -1));
+            bar.addView(button, new LinearLayout.LayoutParams(dp(48), -1));
             return button;
         }
     }

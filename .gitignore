@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.aar
+*.jar
+*.dex
+build/
+local.properties
+*.log
+.DS_Store

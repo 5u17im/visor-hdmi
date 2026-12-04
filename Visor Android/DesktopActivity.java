@@ -57,6 +57,7 @@ public final class DesktopActivity extends Activity {
     private GridView grid;
     private FrameLayout dockSlot;
     private DesktopTheme.Wallpaper wallpaper;
+    private DesktopTheme.WindowBacking windowBacking;
     private List<ResolveInfo> apps;
     private List<ResolveInfo> visibleApps = new ArrayList<>();
     private final Set<String> pinned = new LinkedHashSet<>();
@@ -92,6 +93,8 @@ public final class DesktopActivity extends Activity {
         wallpaper = new DesktopTheme.Wallpaper(this);
         surface.addView(wallpaper, new FrameLayout.LayoutParams(-1, -1));
         surface.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        windowBacking = new DesktopTheme.WindowBacking(this);
+        surface.addView(windowBacking, new FrameLayout.LayoutParams(-1, -1));
         refreshWallpaper();
         shell.setOrientation(LinearLayout.VERTICAL);
         LinearLayout workspace = new LinearLayout(this);
@@ -329,6 +332,33 @@ public final class DesktopActivity extends Activity {
 
     boolean windowIsMaximized(String name) { return maximized.contains(name); }
 
+    void setWindowBackings(List<Rect> bounds) {
+        windowBacking.setBounds(bounds);
+    }
+
+    boolean canDrawWindowBackings() {
+        return windowBacking.isAttachedToWindow() && windowBacking.getWindowVisibility() == View.VISIBLE;
+    }
+
+    void keepWindowInDock(String app) {
+        if (!pinned.contains(app) && open.add(app)) {
+            dockSlot.post(() -> {
+                if (!isFinishing() && !isDestroyed()) refreshDock();
+            });
+        }
+    }
+
+    void reserveWindowCaption(String app, Rect workArea) {
+        Display display = currentDisplay();
+        if (display == null || !windowControlsReady()) return;
+        windowTasks.run(display.getDisplayId(), app, WindowTaskEngine.RESERVE_CAPTION, workArea, result -> {
+            if (result == WindowTaskEngine.OK) {
+                DesktopControlService control = DesktopControlService.active;
+                if (control != null) control.syncWindows();
+            }
+        });
+    }
+
     @SuppressWarnings("deprecation")
     void applyWindowCommand(String app, int command) {
         Display display = currentDisplay();
@@ -336,7 +366,7 @@ public final class DesktopActivity extends Activity {
         Point size = new Point();
         display.getRealSize(size);
         Rect bounds = command == WindowTaskEngine.FLOAT
-                ? TaskbarPolicy.launchBounds(size.x, size.y, dp(64)) : null;
+                ? TaskbarPolicy.launchBounds(size.x, size.y, dp(64), captionSpace()) : null;
         windowTasks.run(display.getDisplayId(), app, command, bounds, result -> {
             if (result == WindowTaskEngine.OK) {
                 boolean dockChanged = false;
@@ -565,7 +595,7 @@ public final class DesktopActivity extends Activity {
     private void launchWindowed(Intent launch, ActivityOptions options, Display display) {
         Point displaySize = new Point();
         display.getRealSize(displaySize);
-        options.setLaunchBounds(TaskbarPolicy.launchBounds(displaySize.x, displaySize.y, dp(64)));
+        options.setLaunchBounds(TaskbarPolicy.launchBounds(displaySize.x, displaySize.y, dp(64), captionSpace()));
         Bundle hints = options.toBundle();
         // Android's own freeform launch hint. OEMs may ignore it for an individual app.
         hints.putInt("android.activity.windowingMode", 5);
@@ -574,6 +604,10 @@ public final class DesktopActivity extends Activity {
         } catch (IllegalArgumentException | SecurityException unsupported) {
             startActivity(launch, ActivityOptions.makeBasic().setLaunchDisplayId(display.getDisplayId()).toBundle());
         }
+    }
+
+    private int captionSpace() {
+        return dp(DesktopTheme.CAPTION_HEIGHT) + dp(DesktopTheme.CAPTION_TOP_CLEARANCE);
     }
 
     private void openSettingsOnPhone(String action) {

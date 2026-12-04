@@ -40,7 +40,7 @@ try {
     $apk = Join-Path $PSScriptRoot $apkName
     $resources = Join-Path $build 'res.zip'
     Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('compile','--dir',(Join-Path $PSScriptRoot 'res'),'-o',$resources)
-    Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'-I',$android,'--manifest',(Join-Path $PSScriptRoot 'AndroidManifest.xml'),'--version-code','16','--version-name','1.12.0',$resources)
+    Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'-I',$android,'--manifest',(Join-Path $PSScriptRoot 'AndroidManifest.xml'),'--version-code','17','--version-name','1.12.1',$resources)
     $shizuku = [ordered]@{
         api = '4DEF9BDE498EF8626614C2FC5DB9AF4749C86F16F6C33E3F5658D35E70BAB59B'
         provider = 'B0F18CD9812464EC171C53CAC93A819FE411718A3965C311F01EB4DE265381B3'

@@ -32,7 +32,7 @@ La opción **Compatible** usa la captura de Windows sin DXCam. Para probar la ca
 1. Conecta el monitor y abre **Escritorio del teléfono**.
 2. Activa **Control HDMI** en Accesibilidad para usar la barra sobre apps, el cursor y el touchpad.
 3. Para los controles de ventana, instala e inicia [Shizuku](https://shizuku.rikka.app/guide/setup/). En el control del teléfono, pulsa **Ventanas** y autoriza Visor HDMI.
-4. Usa la barra superior de una ventana o el menú de su icono. Minimizar conserva la tarea y cerrar retira esa tarea del monitor. Con Shizuku, **Atrás** actúa en la ventana enfocada del monitor. Android y cada fabricante gestionan las ventanas de las demás aplicaciones.
+4. Usa la barra superior de una ventana o el menú de su icono. Si la barra superior no cabe fuera del contenido, usa el menú de la barra de tareas. Minimizar conserva la tarea y cerrar retira esa tarea del monitor. Con Shizuku, **Atrás** actúa en la ventana enfocada del monitor. Android y cada fabricante gestionan las ventanas de las demás aplicaciones.
 
 ## Compilar el APK
 

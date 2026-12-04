@@ -146,7 +146,9 @@ public final class DesktopControlService extends AccessibilityService {
                 if (name != null && desktop != null && desktop.windowControlsReady()) {
                     Rect bounds = new Rect();
                     window.getBoundsInScreen(bounds);
-                    if (!bounds.isEmpty()) visibleApps.putIfAbsent(name.toString(), bounds);
+                    // Some window managers expose their handles as small, unnamed app windows.
+                    boolean decoration = window.getTitle() == null && bounds.height() < DesktopTheme.dp(this, DesktopTheme.CAPTION_HEIGHT);
+                    if (!bounds.isEmpty() && !decoration) visibleApps.putIfAbsent(name.toString(), bounds);
                 }
                 Region exposed = new Region();
                 window.getRegionInScreen(exposed);

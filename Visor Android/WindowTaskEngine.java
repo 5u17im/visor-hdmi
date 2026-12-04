@@ -14,6 +14,8 @@ import java.util.Map;
 
 final class WindowTaskEngine {
     static final int CLOSE = 1, MINIMIZE = 2, RESTORE = 3, MAXIMIZE = 4, FLOAT = 5, BACK = 6;
+    static final int RESERVE_CAPTION = 7;
+    private static final int WINDOWING_MODE_FREEFORM = 5;
     static final int OK = 0, MISSING = 1, AMBIGUOUS = 2, REFUSED = 3;
     private static final Map<Integer, Rect> previousSize = new HashMap<>();
 
@@ -23,7 +25,7 @@ final class WindowTaskEngine {
         if (display <= 0) return REFUSED;
         if (action == BACK) return sendBack(display);
         if (app == null || !app.matches("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+")
-                || app.equals("local.puentehdmi.visor") || action < CLOSE || action > FLOAT) return REFUSED;
+                || app.equals("local.puentehdmi.visor") || action < CLOSE || action > RESERVE_CAPTION) return REFUSED;
         try {
             Class<?> managerType = Class.forName("android.app.IActivityTaskManager");
             Object manager = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
@@ -48,6 +50,17 @@ final class WindowTaskEngine {
             if (selected == -2) return AMBIGUOUS;
             RunningTaskInfo task = candidates.get(selected);
             if (task == null) return MISSING;
+            if (action == RESERVE_CAPTION) {
+                if (bounds == null || bounds.isEmpty() || !info.getField("isVisible").getBoolean(task)
+                        || (int) info.getMethod("getWindowingMode").invoke(task) != WINDOWING_MODE_FREEFORM) return REFUSED;
+                Rect current = (Rect) managerType.getMethod("getTaskBounds", int.class).invoke(manager, task.taskId);
+                if (current == null || current.isEmpty()) return REFUSED;
+                int bottom = TaskbarPolicy.fitWindowBelowCaption(current.top, current.bottom, bounds.top, bounds.bottom);
+                if (bottom < 0) return REFUSED;
+                Rect fitted = new Rect(current.left, bounds.top, current.right, bottom);
+                managerType.getMethod("resizeTask", int.class, Rect.class, int.class).invoke(manager, task.taskId, fitted, 1);
+                return OK;
+            }
             if (action == CLOSE) {
                 previousSize.remove(task.taskId);
                 return (boolean) managerType.getMethod("removeTask", int.class).invoke(manager, task.taskId) ? OK : REFUSED;

@@ -8,8 +8,12 @@ import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.widget.ImageButton;
 import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
 
 final class DesktopTheme {
+    static final int CAPTION_HEIGHT = 48;
+    static final int CAPTION_TOP_CLEARANCE = 24;
     static final int SHELL_SURFACE = 0xff141e2e;
     static final int SHELL_OUTLINE = 0xff425168;
     static final int SHELL_TEXT = 0xffeff6ff;
@@ -25,9 +29,9 @@ final class DesktopTheme {
         shape.setStroke(dp(c, 1), 0x59d8e8ff);
         return shape;
     }
-    static GradientDrawable windowFrame(Context context, int color) {
+    static GradientDrawable windowFrame(Context context) {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
+        shape.setColor(Color.TRANSPARENT);
         shape.setStroke(dp(context, 1), SHELL_OUTLINE);
         return shape;
     }
@@ -70,6 +74,34 @@ final class DesktopTheme {
         int resource = context.getResources().getIdentifier("solar_" + kind, "drawable", context.getPackageName());
         return context.getDrawable(resource);
     }
+
+    static final class WindowBacking extends View {
+        private final Paint paint = new Paint();
+        private final int[] screenPosition = new int[2];
+        private List<Rect> bounds = new ArrayList<>();
+
+        WindowBacking(Context context) {
+            super(context);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            paint.setColor(SHELL_SURFACE);
+        }
+
+        void setBounds(List<Rect> visible) {
+            if (bounds.equals(visible)) return;
+            bounds = new ArrayList<>(visible);
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (bounds.isEmpty()) return;
+            getLocationOnScreen(screenPosition);
+            canvas.save();
+            canvas.translate(-screenPosition[0], -screenPosition[1]);
+            for (Rect rect : bounds) canvas.drawRect(rect, paint);
+            canvas.restore();
+        }
+    }
+
     static final class Wallpaper extends View {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         int preset;

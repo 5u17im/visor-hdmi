@@ -38,7 +38,7 @@ final class WindowTaskClient implements ServiceConnection {
         this.desktop = desktop;
         this.changed = changed;
         service = new Shizuku.UserServiceArgs(new ComponentName(desktop, WindowTaskService.class))
-                .processNameSuffix("windows").version(2).daemon(false);
+                .processNameSuffix("windows").version(3).daemon(false);
         Shizuku.addBinderReceivedListenerSticky(connected);
         Shizuku.addBinderDeadListener(disconnected);
         Shizuku.addRequestPermissionResultListener(permission);

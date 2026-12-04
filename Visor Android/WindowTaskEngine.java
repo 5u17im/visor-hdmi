@@ -45,10 +45,8 @@ final class WindowTaskEngine {
             boolean resize = action == MAXIMIZE || action == FLOAT;
             if (resize) {
                 Rect oldBounds = (Rect) managerType.getMethod("getTaskBounds", int.class).invoke(manager, task.taskId);
+                int oldMode = (int) info.getMethod("getWindowingMode").invoke(task);
                 ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(display);
-                if (action == FLOAT) {
-                    options.setLaunchBounds(previousSize.getOrDefault(task.taskId, bounds));
-                }
                 int targetMode = action == MAXIMIZE ? 1 : 5;
                 Bundle hints = options.toBundle();
                 hints.putInt("android.activity.windowingMode", targetMode);
@@ -63,9 +61,14 @@ final class WindowTaskEngine {
                     break;
                 }
                 if (!applied) return REFUSED;
-                if (action == MAXIMIZE && (int) info.getMethod("getWindowingMode").invoke(task) == 5) {
+                if (action == MAXIMIZE && oldMode == 5) {
                     previousSize.putIfAbsent(task.taskId, oldBounds);
                 } else if (action == FLOAT) {
+                    Rect floatingBounds = previousSize.getOrDefault(task.taskId, bounds);
+                    if (floatingBounds != null && !floatingBounds.isEmpty()) {
+                        managerType.getMethod("resizeTask", int.class, Rect.class, int.class)
+                                .invoke(manager, task.taskId, floatingBounds, 1);
+                    }
                     previousSize.remove(task.taskId);
                 }
                 return OK;

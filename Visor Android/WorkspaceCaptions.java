@@ -44,7 +44,7 @@ final class WorkspaceCaptions {
             if (title == null) continue;
             int width = Math.min(dp(320), Math.max(dp(220), bounds.width()));
             int left = Math.max(0, Math.min(bounds.left + Math.max(0, bounds.width() - width), screen.x - width));
-            int top = Math.max(0, Math.min(bounds.top - height, screen.y - height));
+            int top = Math.max(dp(24), Math.min(bounds.top - height, screen.y - height));
             Caption caption = captions.get(app);
             if (caption == null) {
                 caption = new Caption(desktop, app, title);
